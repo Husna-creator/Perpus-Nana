@@ -1,11 +1,15 @@
 import React from 'react';
+import { LenteraLogo } from './LenteraLogo';
 
 export const Footer: React.FC = () => {
   return (
     <footer className="mt-10 border-t border-[#E5DDD0] bg-[#F3EDE3]">
       <div className="mx-auto flex max-w-7xl flex-col md:flex-row items-start md:items-center justify-between gap-6 px-5 py-8 sm:px-8 text-sm text-[#3E524B]">
         <div className="space-y-1.5">
-          <p className="font-serif text-base font-semibold text-[#0F3D34]">Lentera Pustaka</p>
+          <div className="inline-flex items-center gap-2.5">
+            <LenteraLogo className="h-8 w-8" />
+            <p className="font-serif text-base font-semibold text-[#0F3D34]">Lentera Pustaka</p>
+          </div>
           <p className="text-xs text-[#52665E]">
             Sistem manajemen perpustakaan digital untuk sirkulasi buku, e-book PDF, dan literasi Nusantara.
           </p>

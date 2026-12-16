@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppMode, Member } from '../types/library';
+import { LenteraLogo } from './LenteraLogo';
 
 interface NavbarProps {
   currentMember: Member | null;
@@ -18,14 +19,15 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   return (
     <header className="sticky top-0 z-30 border-b border-[#E5DDD0] bg-[#FAF7F2]/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-5 py-3.5 sm:px-8">
-        {/* Zone 1: Single text element wordmark */}
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-5 py-3 sm:px-8">
+        {/* Zone 1: Custom SVG crest + wordmark */}
         <a
           href="#beranda"
           onClick={() => onSwitchMode('anggota')}
-          className="font-serif text-xl font-semibold tracking-tight text-[#0F3D34] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] rounded"
+          className="inline-flex items-center gap-2.5 font-serif text-xl font-semibold tracking-tight text-[#0F3D34] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] rounded-lg"
         >
-          Lentera Pustaka
+          <LenteraLogo className="h-9 w-9" />
+          <span>Lentera Pustaka</span>
         </a>
 
         {/* Zone 2: 4 concise single-line navigation links */}
