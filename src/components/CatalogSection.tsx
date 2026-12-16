@@ -1,6 +1,6 @@
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
-import { Book, BookCategory, ReadingProgress } from '../types/library';
+import { Book, BookCategory, LoanRecord, ReadingProgress } from '../types/library';
 import { CATEGORIES } from '../data/books';
 import { BookCard } from './BookCard';
 
@@ -15,7 +15,11 @@ interface CatalogSectionProps {
   searchQuery: string;
   onResetFilters: () => void;
   savedBookIds: string[];
+  activeLoans: LoanRecord[];
+  currentMemberId: string | null;
   readingProgress: Record<string, ReadingProgress>;
+  onBorrowBook: (book: Book) => void;
+  onReturnBook: (loanId: string) => void;
   onReadBook: (book: Book, chapterIndex?: number) => void;
   onToggleSaveBook: (book: Book) => void;
   onOpenBookDetail: (book: Book) => void;
@@ -30,7 +34,11 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
   searchQuery,
   onResetFilters,
   savedBookIds,
+  activeLoans,
+  currentMemberId,
   readingProgress,
+  onBorrowBook,
+  onReturnBook,
   onReadBook,
   onToggleSaveBook,
   onOpenBookDetail,
@@ -41,10 +49,10 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#E5DDD0]">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#B45309]">
-            Indeks Pustaka
+            Indeks Klasifikasi DDC
           </p>
           <h2 className="mt-1 font-serif text-2xl sm:text-3xl font-semibold text-[#142621]">
-            Katalog Buku Digital
+            Katalog &amp; Sirkulasi Koleksi
           </h2>
         </div>
 
@@ -120,7 +128,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
             Belum ada buku yang cocok
           </h3>
           <p className="mt-2 text-sm text-[#52665E] max-w-md mx-auto">
-            Coba gunakan kata kunci yang lebih umum atau tampilkan kembali seluruh kategori koleksi.
+            Coba gunakan kata kunci judul, penulis, ISBN, atau nomor DDC yang berbeda.
           </p>
           <button
             type="button"
@@ -133,17 +141,30 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
         </div>
       ) : (
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
-          {books.map((book) => (
-            <BookCard
-              key={book.id}
-              book={book}
-              isSaved={savedBookIds.includes(book.id)}
-              progress={readingProgress[book.id]}
-              onRead={onReadBook}
-              onToggleSave={onToggleSaveBook}
-              onOpenDetail={onOpenBookDetail}
-            />
-          ))}
+          {books.map((book) => {
+            const bookLoans = activeLoans.filter((l) => l.bookId === book.id);
+            const availableCopies =
+              book.availableCopies ?? Math.max(0, book.totalCopies - bookLoans.length);
+            const activeUserLoan = currentMemberId
+              ? bookLoans.find((l) => l.memberId === currentMemberId)
+              : undefined;
+
+            return (
+              <BookCard
+                key={book.id}
+                book={book}
+                isSaved={savedBookIds.includes(book.id)}
+                availableCopies={availableCopies}
+                activeUserLoan={activeUserLoan}
+                progress={readingProgress[book.id]}
+                onBorrow={onBorrowBook}
+                onReturn={onReturnBook}
+                onRead={onReadBook}
+                onToggleSave={onToggleSaveBook}
+                onOpenDetail={onOpenBookDetail}
+              />
+            );
+          })}
         </div>
       )}
     </section>

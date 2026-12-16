@@ -1,21 +1,26 @@
 import React from 'react';
 import { ArrowDown, Search, X } from 'lucide-react';
 import { HERO_LIBRARY_IMAGE } from '../data/books';
+import { MAX_BORROW_LIMIT, LOAN_DURATION_DAYS } from '../utils/libraryHelpers';
 
 interface HeroSectionProps {
   searchQuery: string;
   onSearchChange: (value: string) => void;
   totalBooks: number;
+  totalCopies: number;
+  activeLoansCount: number;
   onExploreCatalog: () => void;
-  onOpenFeaturedBook: () => void;
+  onBorrowFeaturedBook: () => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   searchQuery,
   onSearchChange,
   totalBooks,
+  totalCopies,
+  activeLoansCount,
   onExploreCatalog,
-  onOpenFeaturedBook,
+  onBorrowFeaturedBook,
 }) => {
   return (
     <section id="beranda" className="mx-auto max-w-7xl px-5 pt-6 pb-8 sm:px-8 sm:pt-8">
@@ -25,19 +30,20 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         <div className="lg:col-span-7 flex flex-col justify-between p-7 sm:p-10 lg:p-12">
           <div>
             <p className="text-xs font-medium tracking-[0.16em] uppercase text-[#FCD34D]">
-              Perpustakaan Digital Nusantara
+              Sistem Perpustakaan Digital Lentera Pustaka
             </p>
-            <h1 className="mt-3 font-serif text-3xl sm:text-4xl lg:text-[2.85rem] font-semibold leading-[1.15] tracking-tight text-white max-w-xl">
-              Temukan bacaan bermutu dalam ruang baca digital yang teduh
+            <h1 className="mt-3 font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold leading-[1.15] tracking-tight text-white max-w-xl">
+              Pinjam koleksi bermutu dan baca e-book langsung dari ruang baca Anda
             </h1>
             <p className="mt-4 text-base leading-relaxed text-[#D1E7E2] max-w-xl">
-              Jelajahi koleksi kurasi sastra, sejarah maritim, sains alam, arsitektur tropis, dan filosofi hidup. Baca langsung di peramban dengan pengatur tema kertas dan catatan pribadi.
+              Daftarkan Kartu Anggota Digital gratis, pinjam hingga {MAX_BORROW_LIMIT} buku selama{' '}
+              {LOAN_DURATION_DAYS} hari, telusuri nomor panggil DDC, dan unggah berkas PDF untuk dibaca nyaman di layar.
             </p>
 
             {/* Interactive Search Bar */}
             <div className="mt-7 max-w-xl">
               <label htmlFor="hero-search" className="sr-only">
-                Cari judul buku, penulis, atau topik
+                Cari judul buku, penulis, DDC, atau ISBN
               </label>
               <div className="relative flex items-center">
                 <Search
@@ -54,7 +60,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                       onExploreCatalog();
                     }
                   }}
-                  placeholder="Cari judul buku, penulis, atau topik bacaan..."
+                  placeholder="Cari judul, penulis, ISBN, atau nomor DDC..."
                   className="w-full rounded-xl bg-white py-3.5 pl-12 pr-28 text-sm sm:text-base text-[#142621] placeholder:text-[#64748B] shadow-sm focus:outline-none focus:ring-2 focus:ring-[#F59E0B]"
                 />
                 {searchQuery && (
@@ -82,17 +88,17 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <div className="mt-8 flex flex-wrap items-center gap-4 pt-6 border-t border-white/15">
             <button
               type="button"
-              onClick={onOpenFeaturedBook}
+              onClick={onBorrowFeaturedBook}
               className="inline-flex items-center gap-2 rounded-lg bg-[#F59E0B] px-5 py-2.5 text-sm font-semibold text-[#142621] hover:bg-[#FBBF24] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
-              Baca Edisi Unggulan
+              Pinjam Edisi Unggulan
             </button>
             <button
               type="button"
               onClick={onExploreCatalog}
               className="inline-flex items-center gap-2 rounded-lg border border-white/25 px-5 py-2.5 text-sm font-medium text-white hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
-              Lihat Semua Katalog
+              Lihat Katalog Sirkulasi
               <ArrowDown className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
@@ -116,27 +122,27 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       {/* Full-Width 4-Column Summary Strip Below Hero Split */}
       <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-[#E5DDD0] bg-white px-5 py-4">
-          <p className="text-xs font-medium text-[#52665E]">Koleksi Tersedia</p>
+          <p className="text-xs font-medium text-[#52665E]">Judul &amp; Eksemplar</p>
           <p className="mt-1 font-serif text-2xl font-semibold text-[#0F3D34] tabular-nums">
-            {totalBooks} Edisi Kurasi
+            {totalBooks} Judul / {totalCopies} Eks.
           </p>
         </div>
         <div className="rounded-xl border border-[#E5DDD0] bg-white px-5 py-4">
-          <p className="text-xs font-medium text-[#52665E]">Ragam Disiplin</p>
+          <p className="text-xs font-medium text-[#52665E]">Sirkulasi Aktif</p>
           <p className="mt-1 font-serif text-2xl font-semibold text-[#1E3A5F] tabular-nums">
-            5 Bidang Ilmu
+            {activeLoansCount} Dipinjam
           </p>
         </div>
         <div className="rounded-xl border border-[#E5DDD0] bg-white px-5 py-4">
-          <p className="text-xs font-medium text-[#52665E]">Kenyamanan Layar</p>
-          <p className="mt-1 font-serif text-2xl font-semibold text-[#B45309]">
-            3 Tema Kertas
+          <p className="text-xs font-medium text-[#52665E]">Aturan Peminjaman</p>
+          <p className="mt-1 font-serif text-2xl font-semibold text-[#B45309] tabular-nums">
+            7 Hari · Maks. 3 Buku
           </p>
         </div>
         <div className="rounded-xl border border-[#E5DDD0] bg-white px-5 py-4">
-          <p className="text-xs font-medium text-[#52665E]">Akses Pembaca</p>
+          <p className="text-xs font-medium text-[#52665E]">Dukungan Format</p>
           <p className="mt-1 font-serif text-2xl font-semibold text-[#0F766E]">
-            Gratis &amp; Instan
+            E-Book &amp; PDF
           </p>
         </div>
       </div>

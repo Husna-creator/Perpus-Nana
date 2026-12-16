@@ -1,0 +1,422 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'itsnauna@gmail.com'
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidBookCategory(cat) {
+      return cat in [
+        'Sastra & Fiksi',
+        'Sains & Alam',
+        'Sejarah & Budaya',
+        'Desain & Arsitektur',
+        'Filosofi & Hidup'
+      ];
+    }
+
+    function isValidBook(data) {
+      return data.keys().hasAll([
+        'id', 'accessionNumber', 'ddcCallNumber', 'title', 'author',
+        'category', 'year', 'pages', 'totalCopies', 'availableCopies',
+        'publisher', 'isbn', 'synopsis', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'accessionNumber', 'ddcCallNumber', 'title', 'subtitle', 'author',
+        'category', 'year', 'pages', 'totalCopies', 'availableCopies',
+        'rating', 'reviewCount', 'language', 'publisher', 'isbn', 'synopsis',
+        'coverImage', 'coverTheme', 'featuredCollection', 'pdfFileId',
+        'pdfFileName', 'pdfSizeBytes', 'chapters', 'lastLoanId', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && data.accessionNumber is string && data.accessionNumber.size() >= 3 && data.accessionNumber.size() <= 40
+      && data.ddcCallNumber is string && data.ddcCallNumber.size() >= 2 && data.ddcCallNumber.size() <= 40
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+      && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300))
+      && data.author is string && data.author.size() >= 1 && data.author.size() <= 120
+      && isValidBookCategory(data.category)
+      && data.year is int && data.year >= 1800 && data.year <= 2100
+      && data.pages is int && data.pages >= 1 && data.pages <= 10000
+      && data.totalCopies is int && data.totalCopies >= 1 && data.totalCopies <= 200
+      && data.availableCopies is int && data.availableCopies >= 0 && data.availableCopies <= data.totalCopies
+      && (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5))
+      && (!('reviewCount' in data) || (data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 1000000))
+      && (!('language' in data) || (data.language is string && data.language.size() <= 40))
+      && data.publisher is string && data.publisher.size() >= 1 && data.publisher.size() <= 120
+      && data.isbn is string && data.isbn.size() >= 5 && data.isbn.size() <= 32
+      && data.synopsis is string && data.synopsis.size() <= 2000
+      && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 300))
+      && (!('coverTheme' in data) || data.coverTheme is map)
+      && (!('featuredCollection' in data) || (data.featuredCollection is string && data.featuredCollection.size() <= 60))
+      && (!('pdfFileId' in data) || (data.pdfFileId is string && data.pdfFileId.size() <= 160))
+      && (!('pdfFileName' in data) || (data.pdfFileName is string && data.pdfFileName.size() <= 200))
+      && (!('pdfSizeBytes' in data) || (data.pdfSizeBytes is int && data.pdfSizeBytes >= 0 && data.pdfSizeBytes <= 104857600))
+      && (!('chapters' in data) || (data.chapters is list && data.chapters.size() <= 50))
+      && (!('lastLoanId' in data) || isValidId(data.lastLoanId))
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll([
+        'uid', 'memberNumber', 'name', 'category',
+        'joinedAt', 'validUntil', 'maxBorrowLimit', 'activeLoanCount', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'memberNumber', 'name', 'category',
+        'joinedAt', 'validUntil', 'maxBorrowLimit', 'activeLoanCount', 'lastLoanId', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && data.memberNumber is string && data.memberNumber.size() <= 20 && data.memberNumber.matches('^LP-\\d{4}-\\d{4}$')
+      && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+      && data.category in ['Umum', 'Pelajar', 'Mahasiswa', 'Peneliti']
+      && data.joinedAt is timestamp
+      && data.validUntil is timestamp
+      && data.maxBorrowLimit is int && data.maxBorrowLimit == 3
+      && data.activeLoanCount is int && data.activeLoanCount >= 0 && data.activeLoanCount <= 3
+      && (!('lastLoanId' in data) || isValidId(data.lastLoanId))
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidMemberPrivateContact(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+      && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+      && isValidId(data.uid)
+      && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidLoan(data) {
+      return data.keys().hasAll([
+        'id', 'bookId', 'memberId', 'memberName', 'memberNumber',
+        'borrowedAt', 'dueDate', 'status'
+      ])
+      && data.keys().hasOnly([
+        'id', 'bookId', 'memberId', 'memberName', 'memberNumber',
+        'borrowedAt', 'dueDate', 'returnedAt', 'status'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.bookId)
+      && isValidId(data.memberId)
+      && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 100
+      && data.memberNumber is string && data.memberNumber.size() <= 20 && data.memberNumber.matches('^LP-\\d{4}-\\d{4}$')
+      && data.borrowedAt is timestamp
+      && data.dueDate is timestamp
+      && (!('returnedAt' in data) || data.returnedAt is timestamp)
+      && data.status in ['aktif', 'dikembalikan'];
+    }
+
+    function isValidSavedBook(data) {
+      return data.keys().hasAll(['userId', 'bookId', 'savedAt'])
+      && data.keys().hasOnly(['userId', 'bookId', 'savedAt'])
+      && isValidId(data.userId)
+      && isValidId(data.bookId)
+      && data.savedAt is timestamp;
+    }
+
+    function isValidProgress(data) {
+      return data.keys().hasAll(['userId', 'bookId', 'chapterIndex', 'completedChapters', 'updatedAt'])
+      && data.keys().hasOnly(['userId', 'bookId', 'chapterIndex', 'completedChapters', 'updatedAt'])
+      && isValidId(data.userId)
+      && isValidId(data.bookId)
+      && data.chapterIndex is int && data.chapterIndex >= 0 && data.chapterIndex <= 100
+      && data.completedChapters is list && data.completedChapters.size() <= 100
+      && (data.completedChapters.size() == 0 || (data.completedChapters[0] is string && data.completedChapters[0].size() <= 64))
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data) {
+      return data.keys().hasAll(['id', 'userId', 'bookId', 'chapterTitle', 'content', 'createdAt'])
+      && data.keys().hasOnly(['id', 'userId', 'bookId', 'chapterTitle', 'content', 'createdAt'])
+      && isValidId(data.id)
+      && isValidId(data.userId)
+      && isValidId(data.bookId)
+      && data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 160
+      && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+      && data.createdAt is timestamp;
+    }
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll(['userId', 'monthlyGoal', 'updatedAt'])
+      && data.keys().hasOnly(['userId', 'monthlyGoal', 'updatedAt'])
+      && isValidId(data.userId)
+      && data.monthlyGoal is int && data.monthlyGoal >= 1 && data.monthlyGoal <= 100
+      && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Startup connection check document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // Catalog seeding sentinel
+    match /metadata/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow create, update: if isValidId(docId) && isAdmin();
+    }
+
+    // Admin registry
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // Library Catalog (publicly readable non-PII catalog; admin-managed + atomic circulation stock updates)
+    match /books/{bookId} {
+      allow get: if isValidId(bookId);
+      allow list: if resource.data.totalCopies >= 1;
+
+      allow create: if isValidId(bookId)
+        && isAdmin()
+        && isValidBook(incoming())
+        && incoming().id == bookId
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(bookId)
+        && isValidBook(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isVerified()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['availableCopies', 'lastLoanId', 'updatedAt'])
+            && 'lastLoanId' in incoming()
+            && (
+              (
+                incoming().availableCopies == existing().availableCopies - 1
+                && !exists(/databases/$(database)/documents/loans/$(incoming().lastLoanId))
+                && getAfter(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.memberId == request.auth.uid
+                && getAfter(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.bookId == bookId
+                && getAfter(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.status == 'aktif'
+              ) ||
+              (
+                incoming().availableCopies == existing().availableCopies + 1
+                && get(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.memberId == request.auth.uid
+                && get(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.bookId == bookId
+                && get(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.status == 'aktif'
+                && getAfter(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.status == 'dikembalikan'
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(bookId) && isAdmin();
+    }
+
+    // Member Digital Cards (non-PII card details)
+    match /members/{memberId} {
+      allow get: if isValidId(memberId) && (isOwner(memberId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(memberId)
+        && isVerified()
+        && isOwner(memberId)
+        && isValidMember(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().activeLoanCount == 0
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(memberId)
+        && isVerified()
+        && isValidMember(incoming())
+        && incoming().uid == existing().uid
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().memberNumber == existing().memberNumber
+        && incoming().maxBorrowLimit == existing().maxBorrowLimit
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(memberId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'updatedAt'])
+          ) ||
+          (
+            isOwner(memberId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['activeLoanCount', 'lastLoanId', 'updatedAt'])
+            && 'lastLoanId' in incoming()
+            && (
+              (
+                incoming().activeLoanCount == existing().activeLoanCount + 1
+                && !exists(/databases/$(database)/documents/loans/$(incoming().lastLoanId))
+                && getAfter(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.memberId == request.auth.uid
+                && getAfter(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.status == 'aktif'
+              ) ||
+              (
+                incoming().activeLoanCount == existing().activeLoanCount - 1
+                && get(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.memberId == request.auth.uid
+                && get(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.status == 'aktif'
+                && getAfter(/databases/$(database)/documents/loans/$(incoming().lastLoanId)).data.status == 'dikembalikan'
+              )
+            )
+          )
+        );
+
+      // Isolated PII private contact subcollection
+      match /private/{docId} {
+        allow get: if isValidId(memberId) && isValidId(docId) && (isOwner(memberId) || isAdmin());
+        allow list: if isAdmin();
+
+        allow create: if isValidId(memberId) && isValidId(docId)
+          && isVerified()
+          && isOwner(memberId)
+          && isValidMemberPrivateContact(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(memberId) && isValidId(docId)
+          && isVerified()
+          && (isOwner(memberId) || isAdmin())
+          && isValidMemberPrivateContact(incoming())
+          && incoming().uid == existing().uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+          && incoming().updatedAt == request.time;
+      }
+    }
+
+    // Circulation Loans (7-day borrowing & return)
+    match /loans/{loanId} {
+      allow get: if isValidId(loanId) && isSignedIn() && (existing().memberId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.memberId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(loanId)
+        && isVerified()
+        && isValidLoan(incoming())
+        && incoming().id == loanId
+        && incoming().memberId == request.auth.uid
+        && incoming().status == 'aktif'
+        && incoming().borrowedAt == request.time
+        && !('returnedAt' in incoming())
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && exists(/databases/$(database)/documents/books/$(incoming().bookId))
+        && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.activeLoanCount < 3
+        && get(/databases/$(database)/documents/books/$(incoming().bookId)).data.availableCopies > 0
+        && getAfter(/databases/$(database)/documents/books/$(incoming().bookId)).data.availableCopies
+           == get(/databases/$(database)/documents/books/$(incoming().bookId)).data.availableCopies - 1
+        && getAfter(/databases/$(database)/documents/members/$(request.auth.uid)).data.activeLoanCount
+           == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.activeLoanCount + 1;
+
+      allow update: if isValidId(loanId)
+        && isVerified()
+        && isValidLoan(incoming())
+        && incoming().id == existing().id
+        && incoming().bookId == existing().bookId
+        && incoming().memberId == existing().memberId
+        && incoming().borrowedAt == existing().borrowedAt
+        && incoming().dueDate == existing().dueDate
+        && existing().status == 'aktif'
+        && incoming().status == 'dikembalikan'
+        && incoming().returnedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'returnedAt'])
+        && (isOwner(existing().memberId) || isAdmin())
+        && getAfter(/databases/$(database)/documents/books/$(existing().bookId)).data.availableCopies
+           == get(/databases/$(database)/documents/books/$(existing().bookId)).data.availableCopies + 1
+        && getAfter(/databases/$(database)/documents/members/$(existing().memberId)).data.activeLoanCount
+           == get(/databases/$(database)/documents/members/$(existing().memberId)).data.activeLoanCount - 1;
+    }
+
+    // Per-User Personal Library Data
+    match /users/{userId} {
+      match /savedBooks/{bookId} {
+        allow get: if isValidId(userId) && isValidId(bookId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(bookId)
+          && isVerified() && isOwner(userId)
+          && isValidSavedBook(incoming())
+          && incoming().userId == request.auth.uid
+          && incoming().bookId == bookId
+          && incoming().savedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(bookId) && isOwner(userId);
+      }
+
+      match /progress/{bookId} {
+        allow get: if isValidId(userId) && isValidId(bookId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(bookId)
+          && isVerified() && isOwner(userId)
+          && isValidProgress(incoming())
+          && incoming().userId == request.auth.uid
+          && incoming().bookId == bookId
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(bookId)
+          && isVerified() && isOwner(userId)
+          && isValidProgress(incoming())
+          && incoming().userId == existing().userId
+          && incoming().bookId == existing().bookId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['chapterIndex', 'completedChapters', 'updatedAt'])
+          && incoming().updatedAt == request.time;
+      }
+
+      match /notes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(noteId)
+          && isVerified() && isOwner(userId)
+          && isValidNote(incoming())
+          && incoming().id == noteId
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+      }
+
+      match /settings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(settingId)
+          && isVerified() && isOwner(userId)
+          && isValidUserSettings(incoming())
+          && incoming().userId == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(settingId)
+          && isVerified() && isOwner(userId)
+          && isValidUserSettings(incoming())
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['monthlyGoal', 'updatedAt'])
+          && incoming().updatedAt == request.time;
+      }
+    }
+  }
+}

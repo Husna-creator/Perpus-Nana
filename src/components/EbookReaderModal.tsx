@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   BookmarkCheck,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  FileText,
+  FileUp,
   List,
   NotebookPen,
   Plus,
@@ -18,6 +20,8 @@ import {
   ReadingNote,
   ReadingProgress,
 } from '../types/library';
+import { generateSampleBookPdfBlob, getPdfBlob } from '../utils/pdfStorage';
+import { PdfCanvasViewer } from './PdfCanvasViewer';
 
 interface EbookReaderModalProps {
   book: Book | null;
@@ -30,6 +34,8 @@ interface EbookReaderModalProps {
   onChapterVisit: (bookId: string, chapterIndex: number, chapterId: string) => void;
   onAddNote: (bookId: string, chapterTitle: string, content: string) => void;
   onDeleteNote: (noteId: string) => void;
+  onUploadPdfForBook: (bookId: string, file: File) => void;
+  onAttachGeneratedPdf: (bookId: string, blob: Blob, fileName: string) => void;
 }
 
 const THEME_STYLES: Record<
@@ -79,17 +85,41 @@ export const EbookReaderModal: React.FC<EbookReaderModalProps> = ({
   onChapterVisit,
   onAddNote,
   onDeleteNote,
+  onUploadPdfForBook,
+  onAttachGeneratedPdf,
 }) => {
   const [chapterIndex, setChapterIndex] = useState(initialChapterIndex);
+  const [readerMode, setReaderMode] = useState<'text' | 'pdf'>('text');
+  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [theme, setTheme] = useState<ReaderTheme>('warm');
   const [fontSize, setFontSize] = useState<ReaderFontSize>('md');
   const [showChapters, setShowChapters] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [noteInput, setNoteInput] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setChapterIndex(initialChapterIndex);
-  }, [initialChapterIndex, book?.id]);
+    setReaderMode(book?.pdfFileId ? 'pdf' : 'text');
+  }, [initialChapterIndex, book?.id, book?.pdfFileId]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadPdf() {
+      if (!book?.pdfFileId) {
+        setPdfBlob(null);
+        return;
+      }
+      const blob = await getPdfBlob(book.pdfFileId);
+      if (active) {
+        setPdfBlob(blob);
+      }
+    }
+    loadPdf();
+    return () => {
+      active = false;
+    };
+  }, [book?.id, book?.pdfFileId]);
 
   useEffect(() => {
     if (!book) return;
@@ -114,13 +144,41 @@ export const EbookReaderModal: React.FC<EbookReaderModalProps> = ({
   const themeStyle = THEME_STYLES[theme];
   const bookNotes = notes.filter((n) => n.bookId === book.id);
   const completedCount = progress?.completedChapters.length ?? 1;
-  const percentComplete = Math.round((completedCount / book.chapters.length) * 100);
+  const percentComplete =
+    book.chapters.length > 0 ? Math.round((completedCount / book.chapters.length) * 100) : 100;
 
   const handleSaveNote = (e: React.FormEvent) => {
     e.preventDefault();
     if (!noteInput.trim()) return;
     onAddNote(book.id, `${currentChapter.number}. ${currentChapter.title}`, noteInput.trim());
     setNoteInput('');
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file && file.type === 'application/pdf') {
+      onUploadPdfForBook(book.id, file);
+      setReaderMode('pdf');
+    }
+    e.target.value = '';
+  };
+
+  const handleLoadSamplePdf = () => {
+    const firstChap = book.chapters[0];
+    const blob = generateSampleBookPdfBlob({
+      title: book.title,
+      author: book.author,
+      ddc: book.ddcCallNumber,
+      isbn: book.isbn,
+      publisher: book.publisher,
+      year: book.year,
+      synopsis: book.synopsis,
+      firstChapterTitle: firstChap?.title ?? 'Pendahuluan',
+      firstParagraph: firstChap?.paragraphs[0] ?? book.synopsis,
+    });
+    const safeName = `${book.id}.pdf`;
+    onAttachGeneratedPdf(book.id, blob, safeName);
+    setReaderMode('pdf');
   };
 
   return (
@@ -132,7 +190,7 @@ export const EbookReaderModal: React.FC<EbookReaderModalProps> = ({
     >
       {/* Top Reader Toolbar */}
       <header
-        className={`flex flex-wrap items-center justify-between gap-4 border-b px-4 py-3 sm:px-8 ${themeStyle.header}`}
+        className={`flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-8 ${themeStyle.header}`}
       >
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -146,13 +204,57 @@ export const EbookReaderModal: React.FC<EbookReaderModalProps> = ({
           <div className="hidden sm:block min-w-0">
             <p className="font-serif text-sm font-semibold truncate">{book.title}</p>
             <p className={`text-xs truncate ${themeStyle.muted}`}>
-              Bab {currentChapter.number}: {currentChapter.title}
+              DDC {book.ddcCallNumber} · {book.author}
             </p>
           </div>
         </div>
 
-        {/* Reading Comfort Controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        {/* Reading Comfort & PDF Mode Controls */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          {/* Format Switch: Teks Bab vs Dokumen PDF */}
+          <div
+            role="group"
+            aria-label="Mode tampilan bacaan"
+            className={`flex items-center rounded-lg border p-0.5 ${themeStyle.border}`}
+          >
+            <button
+              type="button"
+              onClick={() => setReaderMode('text')}
+              className={`rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                readerMode === 'text' ? 'bg-[#0F766E] text-white' : 'hover:bg-black/5'
+              }`}
+            >
+              Teks Bab
+            </button>
+            <button
+              type="button"
+              onClick={() => setReaderMode('pdf')}
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                readerMode === 'pdf' ? 'bg-[#1E3A5F] text-white' : 'hover:bg-black/5'
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              Dokumen PDF
+            </button>
+          </div>
+
+          {/* Upload PDF directly in reader */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${themeStyle.border} hover:bg-black/5`}
+          >
+            <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden lg:inline">Unggah PDF</span>
+          </button>
+
           {/* Paper Theme Switcher */}
           <div
             role="group"
@@ -162,7 +264,7 @@ export const EbookReaderModal: React.FC<EbookReaderModalProps> = ({
             <button
               type="button"
               onClick={() => setTheme('warm')}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+              className={`rounded-md px-2 py-1 text-xs font-medium cursor-pointer transition-colors ${
                 theme === 'warm' ? 'bg-[#0F766E] text-white' : 'hover:bg-black/5'
               }`}
             >
@@ -171,7 +273,7 @@ export const EbookReaderModal: React.FC<EbookReaderModalProps> = ({
             <button
               type="button"
               onClick={() => setTheme('light')}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+              className={`rounded-md px-2 py-1 text-xs font-medium cursor-pointer transition-colors ${
                 theme === 'light' ? 'bg-[#0F766E] text-white' : 'hover:bg-black/5'
               }`}
             >
@@ -180,7 +282,7 @@ export const EbookReaderModal: React.FC<EbookReaderModalProps> = ({
             <button
               type="button"
               onClick={() => setTheme('dark')}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+              className={`rounded-md px-2 py-1 text-xs font-medium cursor-pointer transition-colors ${
                 theme === 'dark' ? 'bg-[#0F766E] text-white' : 'hover:bg-black/5'
               }`}
             >
@@ -188,40 +290,44 @@ export const EbookReaderModal: React.FC<EbookReaderModalProps> = ({
             </button>
           </div>
 
-          {/* Font Size Switcher */}
-          <div
-            role="group"
-            aria-label="Ukuran huruf"
-            className={`hidden md:flex items-center rounded-lg border p-0.5 ${themeStyle.border}`}
-          >
-            {(['sm', 'md', 'lg'] as ReaderFontSize[]).map((size) => (
-              <button
-                key={size}
-                type="button"
-                onClick={() => setFontSize(size)}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold uppercase cursor-pointer transition-colors ${
-                  fontSize === size ? 'bg-[#0F766E] text-white' : 'hover:bg-black/5'
-                }`}
-              >
-                {size === 'sm' ? 'A-' : size === 'md' ? 'A' : 'A+'}
-              </button>
-            ))}
-          </div>
+          {/* Font Size Switcher (for Text Mode) */}
+          {readerMode === 'text' && (
+            <div
+              role="group"
+              aria-label="Ukuran huruf"
+              className={`hidden md:flex items-center rounded-lg border p-0.5 ${themeStyle.border}`}
+            >
+              {(['sm', 'md', 'lg'] as ReaderFontSize[]).map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => setFontSize(size)}
+                  className={`rounded-md px-2 py-1 text-xs font-semibold uppercase cursor-pointer transition-colors ${
+                    fontSize === size ? 'bg-[#0F766E] text-white' : 'hover:bg-black/5'
+                  }`}
+                >
+                  {size === 'sm' ? 'A-' : size === 'md' ? 'A' : 'A+'}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Chapters Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              setShowChapters((prev) => !prev);
-              setShowNotes(false);
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-              showChapters ? 'bg-[#0F766E] text-white border-[#0F766E]' : themeStyle.border
-            }`}
-          >
-            <List className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Daftar Bab</span>
-          </button>
+          {readerMode === 'text' && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowChapters((prev) => !prev);
+                setShowNotes(false);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                showChapters ? 'bg-[#0F766E] text-white border-[#0F766E]' : themeStyle.border
+              }`}
+            >
+              <List className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Daftar Bab</span>
+            </button>
+          )}
 
           {/* Notes Toggle */}
           <button
@@ -230,7 +336,7 @@ export const EbookReaderModal: React.FC<EbookReaderModalProps> = ({
               setShowNotes((prev) => !prev);
               setShowChapters(false);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors tabular-nums ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors tabular-nums ${
               showNotes ? 'bg-[#D97706] text-white border-[#D97706]' : themeStyle.border
             }`}
           >
@@ -264,80 +370,121 @@ export const EbookReaderModal: React.FC<EbookReaderModalProps> = ({
 
       {/* Main Content Area + Optional Side Drawer */}
       <div className="relative flex flex-1 overflow-hidden">
-        {/* Scrollable Reading Column */}
-        <main className="flex-1 overflow-y-auto px-5 py-10 sm:px-10 sm:py-14">
-          <article className="mx-auto max-w-[68ch]">
-            <p className={`font-mono text-xs uppercase tracking-[0.16em] ${themeStyle.muted}`}>
-              Bab {currentChapter.number} · Estimasi {currentChapter.readMinutes} menit baca
-            </p>
-            <h1 className="mt-2 font-serif text-3xl sm:text-4xl font-semibold leading-tight">
-              {currentChapter.title}
-            </h1>
-            <p className={`mt-2 text-sm ${themeStyle.muted}`}>
-              {book.title} — {book.author}
-            </p>
-
-            <hr className={`my-7 border-t ${themeStyle.border}`} />
-
-            {currentChapter.pullQuote && (
-              <blockquote
-                className={`my-8 border-y py-5 font-serif text-xl sm:text-2xl italic leading-relaxed ${themeStyle.quote}`}
-              >
-                “{currentChapter.pullQuote}”
-              </blockquote>
-            )}
-
-            <div className={`space-y-6 ${FONT_SIZE_CLASSES[fontSize]} ${themeStyle.text}`}>
-              {currentChapter.paragraphs.map((paragraph, pIdx) => (
-                <p key={pIdx} className={pIdx === 0 ? 'reader-dropcap' : ''}>
-                  {paragraph}
-                </p>
-              ))}
-            </div>
-
-            {/* Chapter Completion & Prev/Next Controls */}
-            <div
-              className={`mt-14 pt-8 border-t ${themeStyle.border} flex flex-col sm:flex-row items-center justify-between gap-4`}
-            >
-              <button
-                type="button"
-                disabled={chapterIndex === 0}
-                onClick={() => setChapterIndex((i) => Math.max(0, i - 1))}
-                className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${themeStyle.border}`}
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                Bab Sebelumnya
-              </button>
-
-              <span className={`text-xs font-mono tabular-nums ${themeStyle.muted}`}>
-                Bab {chapterIndex + 1} dari {book.chapters.length} ({percentComplete}% selesai)
-              </span>
-
-              {chapterIndex < book.chapters.length - 1 ? (
-                <button
-                  type="button"
-                  onClick={() => setChapterIndex((i) => Math.min(book.chapters.length - 1, i + 1))}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0D5D57] transition-colors cursor-pointer"
+        <main className="flex-1 overflow-y-auto px-5 py-8 sm:px-10 sm:py-12">
+          {readerMode === 'pdf' ? (
+            <div className="mx-auto max-w-5xl">
+              {!pdfBlob ? (
+                <div
+                  className={`mx-auto max-w-xl rounded-2xl border border-dashed p-8 text-center ${themeStyle.border}`}
                 >
-                  Bab Berikutnya
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                </button>
+                  <FileText className="mx-auto h-10 w-10 text-[#0F766E]" aria-hidden="true" />
+                  <h2 className="mt-3 font-serif text-xl font-semibold">
+                    Belum ada file PDF untuk buku ini
+                  </h2>
+                  <p className={`mt-2 text-sm leading-relaxed ${themeStyle.muted}`}>
+                    Anda dapat mengunggah file <strong>.pdf</strong> e-book dari perangkat Anda untuk langsung dibaca di sini, atau buat salinan PDF contoh dari ringkasan buku ini.
+                  </p>
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0D5D57] cursor-pointer"
+                    >
+                      <FileUp className="h-4 w-4" aria-hidden="true" />
+                      Pilih File PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleLoadSamplePdf}
+                      className="inline-flex items-center gap-2 rounded-lg border border-[#D97706] bg-[#FFFBEB] px-4 py-2.5 text-sm font-semibold text-[#B45309] hover:bg-[#FEF3C7] cursor-pointer"
+                    >
+                      <FileText className="h-4 w-4" aria-hidden="true" />
+                      Muat Contoh PDF Buku
+                    </button>
+                  </div>
+                </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#D97706] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#B45309] transition-colors cursor-pointer"
-                >
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  Selesai Membaca
-                </button>
+                <PdfCanvasViewer
+                  pdfBlob={pdfBlob}
+                  fileName={book.pdfFileName}
+                  isDarkReader={theme === 'dark'}
+                />
               )}
             </div>
-          </article>
+          ) : (
+            <article className="mx-auto max-w-[68ch]">
+              <p className={`font-mono text-xs uppercase tracking-[0.16em] ${themeStyle.muted}`}>
+                Bab {currentChapter.number} · Estimasi {currentChapter.readMinutes} menit baca
+              </p>
+              <h1 className="mt-2 font-serif text-3xl sm:text-4xl font-semibold leading-tight">
+                {currentChapter.title}
+              </h1>
+              <p className={`mt-2 text-sm ${themeStyle.muted}`}>
+                {book.title} — {book.author}
+              </p>
+
+              <hr className={`my-7 border-t ${themeStyle.border}`} />
+
+              {currentChapter.pullQuote && (
+                <blockquote
+                  className={`my-8 border-y py-5 font-serif text-xl sm:text-2xl italic leading-relaxed ${themeStyle.quote}`}
+                >
+                  “{currentChapter.pullQuote}”
+                </blockquote>
+              )}
+
+              <div className={`space-y-6 ${FONT_SIZE_CLASSES[fontSize]} ${themeStyle.text}`}>
+                {currentChapter.paragraphs.map((paragraph, pIdx) => (
+                  <p key={pIdx} className={pIdx === 0 ? 'reader-dropcap' : ''}>
+                    {paragraph}
+                  </p>
+                ))}
+              </div>
+
+              {/* Chapter Completion & Prev/Next Controls */}
+              <div
+                className={`mt-14 pt-8 border-t ${themeStyle.border} flex flex-col sm:flex-row items-center justify-between gap-4`}
+              >
+                <button
+                  type="button"
+                  disabled={chapterIndex === 0}
+                  onClick={() => setChapterIndex((i) => Math.max(0, i - 1))}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${themeStyle.border}`}
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  Bab Sebelumnya
+                </button>
+
+                <span className={`text-xs font-mono tabular-nums ${themeStyle.muted}`}>
+                  Bab {chapterIndex + 1} dari {book.chapters.length} ({percentComplete}% selesai)
+                </span>
+
+                {chapterIndex < book.chapters.length - 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => setChapterIndex((i) => Math.min(book.chapters.length - 1, i + 1))}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0D5D57] transition-colors cursor-pointer"
+                  >
+                    Bab Berikutnya
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#D97706] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#B45309] transition-colors cursor-pointer"
+                  >
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    Selesai Membaca
+                  </button>
+                )}
+              </div>
+            </article>
+          )}
         </main>
 
         {/* Chapter Sidebar Drawer */}
-        {showChapters && (
+        {showChapters && readerMode === 'text' && (
           <aside
             aria-label="Daftar Bab"
             className={`w-80 shrink-0 overflow-y-auto border-l p-5 ${themeStyle.header}`}
@@ -389,7 +536,7 @@ export const EbookReaderModal: React.FC<EbookReaderModalProps> = ({
                 rows={3}
                 value={noteInput}
                 onChange={(e) => setNoteInput(e.target.value)}
-                placeholder="Tulis catatan untuk bab ini..."
+                placeholder="Tulis catatan untuk buku ini..."
                 className={`w-full rounded-xl border p-3 text-sm bg-transparent focus:border-[#0F766E] focus:outline-none ${themeStyle.border}`}
               />
               <button

@@ -1,0 +1,224 @@
+{
+  "entities": {
+    "Book": {
+      "title": "Book",
+      "description": "Catalog book entry with DDC call number, ISBN, copy stock counts, and optional PDF metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "accessionNumber": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "ddcCallNumber": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 300 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Sastra & Fiksi",
+            "Sains & Alam",
+            "Sejarah & Budaya",
+            "Desain & Arsitektur",
+            "Filosofi & Hidup"
+          ]
+        },
+        "year": { "type": "integer" },
+        "pages": { "type": "integer" },
+        "totalCopies": { "type": "integer" },
+        "availableCopies": { "type": "integer" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "language": { "type": "string", "maxLength": 40 },
+        "publisher": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "isbn": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "synopsis": { "type": "string", "maxLength": 2000 },
+        "coverImage": { "type": "string", "maxLength": 300 },
+        "pdfFileId": { "type": "string", "maxLength": 160 },
+        "pdfFileName": { "type": "string", "maxLength": 200 },
+        "pdfSizeBytes": { "type": "integer" },
+        "lastLoanId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "accessionNumber",
+        "ddcCallNumber",
+        "title",
+        "author",
+        "category",
+        "year",
+        "pages",
+        "totalCopies",
+        "availableCopies",
+        "publisher",
+        "isbn",
+        "synopsis",
+        "updatedAt"
+      ]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Digital library member card profile (non-PII card details).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberNumber": { "type": "string", "pattern": "^LP-\\d{4}-\\d{4}$", "maxLength": 20 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": {
+          "type": "string",
+          "enum": ["Umum", "Pelajar", "Mahasiswa", "Peneliti"]
+        },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "validUntil": { "type": "string", "format": "date-time" },
+        "maxBorrowLimit": { "type": "integer" },
+        "activeLoanCount": { "type": "integer" },
+        "lastLoanId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "memberNumber",
+        "name",
+        "category",
+        "joinedAt",
+        "validUntil",
+        "maxBorrowLimit",
+        "activeLoanCount",
+        "updatedAt"
+      ]
+    },
+    "MemberPrivateContact": {
+      "title": "MemberPrivateContact",
+      "description": "Isolated PII email contact for a registered library member.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "LoanRecord": {
+      "title": "LoanRecord",
+      "description": "7-day book circulation loan record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "memberNumber": { "type": "string", "maxLength": 20 },
+        "borrowedAt": { "type": "string", "format": "date-time" },
+        "dueDate": { "type": "string", "format": "date-time" },
+        "returnedAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["aktif", "dikembalikan"] }
+      },
+      "required": [
+        "id",
+        "bookId",
+        "memberId",
+        "memberName",
+        "memberNumber",
+        "borrowedAt",
+        "dueDate",
+        "status"
+      ]
+    },
+    "SavedBook": {
+      "title": "SavedBook",
+      "description": "User bookmarked shelf item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "bookId", "savedAt"]
+    },
+    "ReadingProgressRecord": {
+      "title": "ReadingProgressRecord",
+      "description": "Per-book chapter reading progress for a member.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "chapterIndex": { "type": "integer" },
+        "completedChapters": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "bookId", "chapterIndex", "completedChapters", "updatedAt"]
+    },
+    "ReadingNoteRecord": {
+      "title": "ReadingNoteRecord",
+      "description": "Personal study note attached to a book chapter.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "chapterTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "bookId", "chapterTitle", "content", "createdAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Member monthly reading goal preference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "monthlyGoal": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "monthlyGoal", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Librarian/admin privilege marker document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/books/{bookId}": {
+      "schema": { "$ref": "#/entities/Book" },
+      "description": "Public library catalog with DDC call numbers, ISBN, copy availability, and chapters."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Member digital card records keyed by Firebase Auth UID."
+    },
+    "/members/{memberId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/MemberPrivateContact" },
+      "description": "Isolated PII email contact document for a library member."
+    },
+    "/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanRecord" },
+      "description": "7-day book borrowing and return circulation records."
+    },
+    "/users/{userId}/savedBooks/{bookId}": {
+      "schema": { "$ref": "#/entities/SavedBook" },
+      "description": "Saved shelf bookmarks belonging to a specific user."
+    },
+    "/users/{userId}/progress/{bookId}": {
+      "schema": { "$ref": "#/entities/ReadingProgressRecord" },
+      "description": "Reading chapter progress belonging to a specific user."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/ReadingNoteRecord" },
+      "description": "Personal reading notes belonging to a specific user."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Personal reading goal settings belonging to a specific user."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized library administrators."
+    }
+  }
+}

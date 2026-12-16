@@ -20,7 +20,7 @@ const CURATED_SPOTLIGHTS = [
     buttonBg: 'bg-[#B45309] hover:bg-[#92400E]',
     targetBookId: 'senja-di-pelabuhan-banda',
     categoryFallback: 'Sastra & Fiksi' as BookCategory,
-    actionLabel: 'Baca Senja di Banda',
+    actionLabel: 'Lihat Senja di Banda',
   },
   {
     id: 'arsip-nusantara',
@@ -34,7 +34,7 @@ const CURATED_SPOTLIGHTS = [
     buttonBg: 'bg-[#1E3A5F] hover:bg-[#152944]',
     targetBookId: 'jejak-rempah-nusantara',
     categoryFallback: 'Sejarah & Budaya' as BookCategory,
-    actionLabel: 'Buka Arsip Nusantara',
+    actionLabel: 'Lihat Arsip Nusantara',
   },
   {
     id: 'wawasan-baru',
@@ -48,7 +48,7 @@ const CURATED_SPOTLIGHTS = [
     buttonBg: 'bg-[#0F766E] hover:bg-[#0D5D57]',
     targetBookId: 'algoritma-alam-semesta',
     categoryFallback: 'Sains & Alam' as BookCategory,
-    actionLabel: 'Pelajari Sains Alam',
+    actionLabel: 'Lihat Sains Alam',
   },
 ];
 
